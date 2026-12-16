@@ -312,7 +312,7 @@ def plot_epoch(fignum, epoch_num, observed_densities, fix_cbar_ranges=False):
         plt.colorbar(scatter3, ax=ax3, fraction=0.046, pad=0.04)
 
         ax5 = fig.add_subplot(gs[1,0:2])
-        pred_dens = GKDE(Q_pred_vals[:,0],weights=rs[:,1,epoch_num-1])
+        pred_dens = GKDE(Q_pred_vals[:,0],weights=rs[:,-1,epoch_num-1])
         min_Q = np.min(Q_pred_vals[:,0])
         max_Q = np.max(Q_pred_vals[:,0])
         plt_Qs = np.linspace(min_Q-0.05*(max_Q-min_Q), max_Q+0.05*(max_Q-min_Q), 101)
@@ -323,7 +323,7 @@ def plot_epoch(fignum, epoch_num, observed_densities, fix_cbar_ranges=False):
         ax5.legend()
         
         ax6 = fig.add_subplot(gs[1,2:4])
-        pred_dens = GKDE(Q_pred_vals[:,1],weights=rs[:,1,epoch_num-1])
+        pred_dens = GKDE(Q_pred_vals[:,1],weights=rs[:,-1,epoch_num-1])
         min_Q = np.min(Q_pred_vals[:,1])
         max_Q = np.max(Q_pred_vals[:,1])
         plt_Qs = np.linspace(min_Q-0.05*(max_Q-min_Q), max_Q+0.05*(max_Q-min_Q), 101)
@@ -334,7 +334,7 @@ def plot_epoch(fignum, epoch_num, observed_densities, fix_cbar_ranges=False):
         ax6.legend()
 
         ax7 = fig.add_subplot(gs[1,4:])
-        pred_dens = GKDE(Q_pred_vals[:,2],weights=rs[:,2,epoch_num-1])
+        pred_dens = GKDE(Q_pred_vals[:,2],weights=rs[:,-1,epoch_num-1])
         min_Q = np.min(Q_pred_vals[:,2])
         max_Q = np.max(Q_pred_vals[:,2])
         plt_Qs = np.linspace(min_Q-0.05*(max_Q-min_Q), max_Q+0.05*(max_Q-min_Q), 101)
@@ -356,7 +356,7 @@ def plot_epoch(fignum, epoch_num, observed_densities, fix_cbar_ranges=False):
         plt.colorbar(scatter4, ax=ax4, fraction=0.046, pad=0.04)
     
         ax5 = fig.add_subplot(gs[1,0:3])
-        pred_dens = GKDE(Q_pred_vals[:,0],weights=rs[:,1,epoch_num-1])
+        pred_dens = GKDE(Q_pred_vals[:,0],weights=rs[:,-1,epoch_num-1])
         min_Q = np.min(Q_pred_vals[:,0])
         max_Q = np.max(Q_pred_vals[:,0])
         plt_Qs = np.linspace(min_Q-0.05*(max_Q-min_Q), max_Q+0.05*(max_Q-min_Q), 101)
@@ -367,7 +367,7 @@ def plot_epoch(fignum, epoch_num, observed_densities, fix_cbar_ranges=False):
         ax5.legend()
         
         ax6 = fig.add_subplot(gs[1,3:])
-        pred_dens = GKDE(Q_pred_vals[:,1],weights=rs[:,1,epoch_num-1])
+        pred_dens = GKDE(Q_pred_vals[:,1],weights=rs[:,-1,epoch_num-1])
         min_Q = np.min(Q_pred_vals[:,1])
         max_Q = np.max(Q_pred_vals[:,1])
         plt_Qs = np.linspace(min_Q-0.05*(max_Q-min_Q), max_Q+0.05*(max_Q-min_Q), 101)

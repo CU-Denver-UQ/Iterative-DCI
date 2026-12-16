@@ -10,6 +10,8 @@ The examples coincide with two papers:
 - Copula Transformations for Data-Consistent Inversion:
   - [arXiv version](https://arxiv.org/abs/2609.02832)
 
+**NOTE (Dec. 16, 2026):** The non-parametric examples have all been updated so that the termination criteria based on KL divergences for the iDCI functions use a different estimator. This was done to fix a scaling issue in the original KL divergence estimates. This only affects how the stopping criteria are computed (i.e., it does not alter how updated distributions are computed). Subsequently, the iDCI routine is called with different KL divergence stopping tolerances, where necessary, to reproduce the published results.  
+
 ## Examples for the iDCI-paper
 
 ### Example 1: Linear QoI

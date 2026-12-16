@@ -1,7 +1,9 @@
 #!/usr/bin/env python
 # coding: utf-8
 
-# In[1]:
+# ## Setup libraries and helper functions
+
+# In[ ]:
 
 
 # The libraries we will use
@@ -14,30 +16,71 @@ from scipy.stats import entropy
 from tqdm import tqdm
 
 
-# In[2]:
-
+# In[ ]:
 
 from ipywidgets import interact, IntSlider
 import ipywidgets as widgets
 
 
-# In[3]:
+# ### Create function to approximate the KL divergence between two KDEs
+
+# In[ ]:
 
 
-# Not likely that we use since we prefer weighted KDEs, but maybe we will
-def rejection_sampling(r):
-    # Perform accept/reject sampling on a set of proposal samples using
-    # the weights r associated with the set of samples and return
-    # the indices idx of the proposal sample set that are accepted.
-    N = r.size # size of proposal sample set
-    check = np.random.uniform(low=0,high=1,size=N) # create random uniform weights to check r against
-    M = np.max(r)
-    new_r = r/M # normalize weights 
-    idx = np.where(new_r>=check)[0] # rejection criterion
-    return idx
+def kl_divergence_kde_grid(kde_p, kde_q, domain=None, n_grid=100, dim=2, eps=1e-12):
+    """
+    Approximate KL(P||Q) over the unit box [0,1]^dim (if domain is None) using a regular grid.
+
+    Parameters
+    ----------
+    kde_p, kde_q : scipy.stats.gaussian_kde
+        KDE objects.
+    domain : None or 2d numpy-array
+        [i,0] should be min of ith dimension and [i,1] should be max of ith dimension
+    n_grid : int
+        Number of grid points in each dimension.
+    dim : int
+        Dimension of the unit box.
+    eps : float
+        Small positive constant to avoid log(0).
+
+    Returns
+    -------
+    float
+        Approximate KL(P||Q).
+    """
+
+    # Construct regular grid
+    if domain is None:
+        axes = [np.linspace(0.0, 1.0, n_grid) for _ in range(dim)]
+        mesh = np.meshgrid(*axes, indexing="ij")
+        points = np.vstack([m.ravel() for m in mesh])  # shape (dim, n_grid**dim)
+    else:
+        axes = [np.linspace(domain[i,0], domain[i,1], n_grid) for i in range(dim)]
+        mesh = np.meshgrid(*axes, indexing="ij")
+        points = np.vstack([m.ravel() for m in mesh])  # shape (dim, n_grid**dim)
+
+    # Evaluate KDEs
+    p = kde_p(points)
+    q = kde_q(points)
+
+    # Renormalize on the unit box
+    h = 1.0 / (n_grid - 1)
+    cell_volume = h**dim
+
+    p /= np.sum(p) * cell_volume
+    q /= np.sum(q) * cell_volume
+
+    # Numerical stability
+    p = np.maximum(p, eps)
+    q = np.maximum(q, eps)
+
+    return np.sum(p * np.log(p / q)) * cell_volume
 
 
-# In[4]:
+# ### Define iDCI function
+
+# In[ ]:
 
 
 def iterative_DCI(Q_pred_vals, observed_densities, num_epochs=1, r_init=1, 
@@ -82,7 +125,7 @@ def iterative_DCI(Q_pred_vals, observed_densities, num_epochs=1, r_init=1,
                 pred_dens = GKDE(Q_pred_vals[:,QoI_spaces[d]].T,
                                  weights=r_current)
                 rs_update = np.where(pred_dens(Q_pred_vals[:,QoI_spaces[d]].T)>pred_tol,
-                                        np.divide(observed_densities[d](Q_pred_vals[:,QoI_spaces[d]].T),
+                                        np.divide(true_obs_probs[d],
                                         pred_dens(Q_pred_vals[:,QoI_spaces[d]].T)), 0)
                 r_current *= rs_update
                 rs[:,d,k] = r_current
@@ -94,8 +137,20 @@ def iterative_DCI(Q_pred_vals, observed_densities, num_epochs=1, r_init=1,
             for d in range(len(QoI_spaces)):
                 pred_dens = GKDE(Q_pred_vals[:, QoI_spaces[d]].T, 
                                  weights=r_current)
-                current_probs = pred_dens(Q_pred_vals[:,QoI_spaces[d]].T)
-                kl_from_observed_marginal[d, k] = entropy(true_obs_probs[d], current_probs) / num_samples
+                if isinstance(QoI_spaces[d], list):
+                    Q_dim = len(QoI_spaces[d])
+                    Q_subspace_vals = Q_pred_vals[:, QoI_spaces[d]]
+                else:
+                    Q_dim = 1
+                    Q_subspace_vals = Q_pred_vals[:, [QoI_spaces[d]]]
+                Q_domain = np.zeros((Q_dim,2))
+                for i in range(Q_dim):
+                    Q_domain[i,0] = np.min(Q_subspace_vals[:,i])
+                    Q_domain[i,1] = np.max(Q_subspace_vals[:,i])
+                kl_from_observed_marginal[d, k] = kl_divergence_kde_grid(observed_densities[d],
+                                                                         pred_dens,
+                                                                         domain = Q_domain,
+                                                                         dim = Q_dim)
             
             if verbose is True:
                 print('Epoch #', k)
@@ -115,7 +170,9 @@ def iterative_DCI(Q_pred_vals, observed_densities, num_epochs=1, r_init=1,
     return rs, k+1, d+1, kl_from_observed_marginal
 
 
-# In[5]:
+# ## Setup parameter samples
+
+# In[ ]:
 
 
 # Initialize random seed for reproducibility
@@ -133,7 +190,7 @@ else:
     
 
 
-# In[6]:
+# In[ ]:
 
 
 # For plotting density estimates on parameter space
@@ -151,7 +208,7 @@ X, Y = np.meshgrid(x, y)
 plotting_params = np.vstack([X.ravel(), Y.ravel()]).T
 
 
-# In[7]:
+# In[ ]:
 
 
 num_dg_samples = int(1e3)
@@ -167,7 +224,7 @@ else:
     params_dg = np.vstack([params_dg_1, params_dg_2]).T
 
 
-# In[8]:
+# In[ ]:
 
 
 plt.figure(num=1, figsize=(3,3))
@@ -181,7 +238,7 @@ plt.tight_layout(pad=.25)
 plt.show()
 
 
-# In[9]:
+# In[ ]:
 
 
 # For first part of the example
@@ -190,10 +247,11 @@ plt.show()
 Q_maps = [lambda x: 2*x[:,0] + x[:,1], lambda x: 2.5*x[:,0]+0.5*x[:,1]]
 
 
-# In[10]:
+# In[ ]:
 
 
 num_QoI = len(Q_maps)
+QoI_spaces = list(np.arange(num_QoI))
 Q_pred_vals = np.zeros((num_init_samples, num_QoI))
 Q_obs_vals = np.zeros((num_dg_samples, num_QoI))
 
@@ -208,7 +266,7 @@ X, Y = np.meshgrid(x, y)
 plotting_QoI = np.vstack([X.ravel(), Y.ravel()]).T
 
 
-# In[11]:
+# In[ ]:
 
 
 fig = plt.figure(num=2, figsize=(3,3))
@@ -222,7 +280,9 @@ plt.tight_layout(pad=.25)
 plt.show()
 
 
-# In[12]:
+# ## Construct iDCI solution with 2 QoI
+
+# In[ ]:
 
 
 observed_densities = []
@@ -230,7 +290,7 @@ for d in range(num_QoI):
     observed_densities.append(GKDE(Q_obs_vals[:,d]))
 
 
-# In[13]:
+# In[ ]:
 
 
 num_epochs = 100
@@ -239,13 +299,13 @@ rs, last_epoch, last_iter, kl_epochs = iterative_DCI(Q_pred_vals, observed_densi
                                            num_epochs = num_epochs, r_init = 1, ratio_tol=0.1)
 
 
-# In[14]:
+# In[ ]:
 
 
 print(np.mean(rs[:,1,:], axis=0))  # looking at diagnostic at end of each epoch
 
 
-# In[15]:
+# In[ ]:
 
 
 def plot_epoch(fignum, epoch_num, observed_densities, fix_cbar_ranges=False):
@@ -381,7 +441,7 @@ def plot_epoch(fignum, epoch_num, observed_densities, fix_cbar_ranges=False):
     plt.show()
 
 
-# In[16]:
+# In[ ]:
 
 
 fignum = 3
@@ -417,8 +477,7 @@ interact(plot_epoch,
                                           width='auto',
                                           disabled=False))
 
-
-# In[17]:
+# In[ ]:
 
 
 total_iters = num_QoI * (last_epoch-1) + last_iter
@@ -439,7 +498,7 @@ for i in range(total_iters):
     kl_from_truth[i] = entropy(true_probs, current_probs) / num_init_samples
 
 
-# In[18]:
+# In[ ]:
 
 
 fig4 = plt.figure(num=4)
@@ -450,14 +509,10 @@ plt.xlabel('Iteration #')
 plt.show()
 
 
-# In[19]:
+# In[ ]:
 
 
 epoch_count = 0
-
-true_obs_probs = []
-for j in range(num_QoI):
-    true_obs_probs.append(observed_densities[j](Q_pred_vals[:,j]))
 
 kl_from_observed_marginal = np.zeros((total_iters,num_QoI))
 
@@ -465,13 +520,25 @@ for i in range(total_iters):
     if i % num_QoI == 0:
         epoch_count += 1
     current_rs = rs[:, i % num_QoI, epoch_count-1]
-    for j in range(num_QoI):
-        pred_dens = GKDE(Q_pred_vals[:, j], weights=current_rs)
-        current_probs = pred_dens(Q_pred_vals[:,j])
-        kl_from_observed_marginal[i, j] = entropy(true_obs_probs[j], current_probs) / num_init_samples
+    for d in range(len(QoI_spaces)):
+        pred_dens = GKDE(Q_pred_vals[:, QoI_spaces[d]].T, weights=current_rs)
+        if isinstance(QoI_spaces[d], list):
+            Q_dim = len(QoI_spaces[d])
+            Q_subspace_vals = Q_pred_vals[:, QoI_spaces[d]]
+        else:
+            Q_dim = 1
+            Q_subspace_vals = Q_pred_vals[:, [QoI_spaces[d]]]
+        Q_domain = np.zeros((Q_dim,2))
+        for j in range(Q_dim):
+            Q_domain[j,0] = np.min(Q_subspace_vals[:,j])
+            Q_domain[j,1] = np.max(Q_subspace_vals[:,j])
+        kl_from_observed_marginal[i, d] = kl_divergence_kde_grid(observed_densities[d],
+                                                                 pred_dens,
+                                                                 domain = Q_domain,
+                                                                 dim = Q_dim)
 
 
-# In[20]:
+# In[ ]:
 
 
 fig5 = plt.figure(num=5)
@@ -486,7 +553,9 @@ plt.legend()
 plt.tight_layout(pad=0.25)
 
 
-# In[21]:
+# ## Construct joint DCI solution with 2 QoI
+
+# In[ ]:
 
 
 # Joint DCI computation
@@ -505,7 +574,7 @@ print(np.mean(r_joint_wrong))
 updated_density_wrong = GKDE(params_init.T, weights=r_joint_wrong)
 
 
-# In[22]:
+# In[ ]:
 
 
 # Joint DCI results
@@ -569,7 +638,9 @@ plt.tight_layout(pad=0.25)
 plt.show()
 
 
-# In[23]:
+# ## Construct the incorrect DCI solution using the wrong observed distribution
+
+# In[ ]:
 
 
 # Wrong DCI results
@@ -633,7 +704,9 @@ plt.tight_layout(pad=0.25)
 plt.show()
 
 
-# In[24]:
+# ## Construct iDCI solution with 3 QoI
+
+# In[ ]:
 
 
 # For last part of example
@@ -648,7 +721,7 @@ Q_maps = [lambda x: 2*x[:,0] + x[:,1], lambda x: 2.5*x[:,0]+0.5*x[:,1], lambda x
 
 
 
-# In[25]:
+# In[ ]:
 
 
 num_QoI = len(Q_maps)
@@ -660,7 +733,7 @@ for d in range(num_QoI):
     Q_obs_vals[:, d] = Q_maps[d](params_dg)
 
 
-# In[26]:
+# In[ ]:
 
 
 fig = plt.figure(num=8, figsize=(3,3))
@@ -676,7 +749,7 @@ plt.tight_layout(pad=1)
 plt.show()
 
 
-# In[27]:
+# In[ ]:
 
 
 observed_densities = []
@@ -684,7 +757,7 @@ for d in range(num_QoI):
     observed_densities.append(GKDE(Q_obs_vals[:,d]))
 
 
-# In[28]:
+# In[ ]:
 
 
 num_epochs = 100
@@ -693,14 +766,14 @@ rs, last_epoch, last_iter, kl_epochs = iterative_DCI(Q_pred_vals, observed_densi
                                            num_epochs = num_epochs, r_init = 1, ratio_tol=0.1)
 
 
-# In[29]:
+# In[ ]:
 
 
 fignum = 9
 
 interact(plot_epoch, 
          fignum = widgets.fixed(fignum),
-         epoch_num=IntSlider(min=1, max=last_epoch, steps=1, value=last_epoch),
+         epoch_num=IntSlider(min=1, max=last_epoch, steps=1),
          observed_densities=widgets.fixed(observed_densities),
          fix_cbar_ranges=widgets.Checkbox(value=True, 
                                           description='KDE of DG defines all colorbars',
